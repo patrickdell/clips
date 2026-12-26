@@ -7,10 +7,9 @@ services:
     container_name: clips
     restart: unless-stopped
     env_file:
-      - path: .env          # ANTHROPIC_API_KEY, written by setup.ps1. Without it clips are saved but not sorted.
+      - path: .env          # ANTHROPIC_API_KEY, written by Set-AnthropicKey.ps1. Without it clips are saved but not sorted.
         required: false
     environment:
-      CLIPS_PUBLIC_URL: https://clips.patrickdell.ca
       TZ: America/Toronto
     volumes:
       - ./data:/data

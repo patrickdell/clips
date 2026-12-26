@@ -13,12 +13,15 @@
 <script src="/static/app.js" type="module"></script>
 </head>
 <body>
-<header>
-  <h1>Clips</h1>
+<header id="top">
+  <h1><a href="#/">Clips</a></h1>
   <nav id="nav" hidden>
-    <button id="to-list" type="button">Saved</button>
-    <button id="to-setup" type="button">Devices</button>
+    <a id="to-list" href="#/">Latest</a>
+    <a id="to-topics" href="#/topics">Topics</a>
+    <a id="to-sites" href="#/sites">Sites</a>
+    <a id="to-setup" href="#/devices">Devices</a>
   </nav>
+  <input id="search" type="search" placeholder="Search clips" aria-label="Search clips" hidden>
 </header>
 <main>
   <p id="message" role="status" hidden></p>
@@ -35,11 +38,12 @@
   </section>
 
   <section id="list" hidden>
-    <input id="search" type="search" placeholder="Search clips" aria-label="Search clips">
-    <div id="topics" role="group" aria-label="Topics"></div>
+    <div id="chips"></div>
     <div id="clips"></div>
     <button id="more" type="button" hidden>Show older</button>
   </section>
+
+  <section id="groups" hidden></section>
 
   <section id="setup" hidden>
     <p id="new-code" hidden></p>
@@ -80,5 +84,15 @@
     <ul id="devices"></ul>
   </section>
 </main>
+
+<dialog id="reader" aria-labelledby="r-title">
+  <div class="bar">
+    <button type="button" id="r-prev">Previous</button>
+    <button type="button" id="r-next">Next</button>
+    <button type="button" id="r-close">Close</button>
+  </div>
+  <div id="r-page"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
 </body>
 </html>

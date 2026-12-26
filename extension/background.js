@@ -31,11 +31,28 @@ async function readPage(tabId) {
   try {
     const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
       const text = String(getSelection()).slice(0, 10000);
+      // Where the main picture or video is on screen, as parts of the window. It becomes the clip's cover.
+      const focus = scope => {
+        let best = '', most = 0;
+        const look = root => {
+          for (const e of root.querySelectorAll('*')) {
+            if (e.shadowRoot) look(e.shadowRoot);
+            if (!/^(IMG|VIDEO|CANVAS)$/.test(e.tagName)) continue;
+            const r = e.getBoundingClientRect(), left = Math.max(r.left, 0), top = Math.max(r.top, 0);
+            const w = Math.min(r.right, innerWidth) - left, h = Math.min(r.bottom, innerHeight) - top;
+            if (w < 200 || h < 120 || w * h <= most) continue;
+            most = w * h;
+            best = [left / innerWidth, top / innerHeight, w / innerWidth, h / innerHeight].map(n => n.toFixed(4)).join(',');
+          }
+        };
+        look(scope);
+        return best;
+      };
       const reddit = [...document.querySelectorAll('shreddit-post')];
       const posts = reddit.length ? reddit : [...document.querySelectorAll('article')].filter(a => !a.parentElement.closest('article'));
       const main = document.querySelector('main, [role=main]');
       const one = (posts.length === 1 && !reddit.length ? posts[0] : main) || posts[0] || document.body;   // a Reddit post's page: post and comments
-      if (posts.length < 2 || location.pathname.includes('/comments/')) return { text, page_text: (one.innerText || '').slice(0, 8000) };
+      if (posts.length < 2 || location.pathname.includes('/comments/')) return { text, focus: focus(reddit.length === 1 ? reddit[0] : one), page_text: (one.innerText || '').slice(0, 8000) };
 
       // A feed: take the post that fills most of the screen, so the words match the picture.
       const seen = posts.map(post => {
@@ -45,7 +62,7 @@ async function readPage(tabId) {
       }).sort((a, b) => b.area - a.area);
       if (!seen[0].area || seen[0].area < seen[1].area * 1.5) return { text };   // unclear: no words beats wrong words
       const { post } = seen[0];
-      const found = { text, page_text: (post.innerText || '').slice(0, 8000) };
+      const found = { text, focus: focus(post), page_text: (post.innerText || '').slice(0, 8000) };
       const link = post.getAttribute('permalink') || post.querySelector('a[href*="/comments/"]')?.getAttribute('href');
       if (link) {
         const url = new URL(link, location.href);

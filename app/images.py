@@ -37,3 +37,19 @@ def save_jpeg(data: bytes, target: Path):
         part.replace(target)
     except Exception as e:   # Pillow raises many kinds of error on hostile files; all mean the same thing here
         raise NotAnImage("That picture could not be read (PNG, JPEG, WebP and GIF work).") from e
+
+
+def save_cover(folder: Path, clip_id: str, focus: str):
+    """Cut the page's main picture out of the screenshot. focus is "left,top,width,height" as parts of 1.
+    Only decoration, so anything odd means no cover rather than an error."""
+    try:
+        x, y, w, h = (float(n) for n in focus.split(","))
+        if not (0 <= x < 1 and 0 <= y < 1 and 0.05 <= w <= 1 and 0.05 <= h <= 1):
+            return
+        with Image.open(folder / f"{clip_id}.jpg") as im:
+            box = (round(x * im.width), round(y * im.height), round(min(x + w, 1) * im.width), round(min(y + h, 1) * im.height))
+            part = folder / f"{clip_id}-cover.part"
+            im.crop(box).save(part, "JPEG", quality=85, optimize=True)
+        part.replace(folder / f"{clip_id}-cover.jpg")
+    except (ValueError, OSError, SystemError):
+        return

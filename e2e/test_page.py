@@ -37,15 +37,17 @@ def test_page_and_bookmark(server, strict_page, pw):
     add.wait_for_selector("text=Saved.")
 
     page.bring_to_front(); page.click("#to-list")
-    page.wait_for_selector("article")
-    text = page.inner_text("article")
+    page.click("article .face")
+    page.wait_for_selector("#reader[open]")
+    text = page.inner_text("#r-page")
     assert "I built a thing <b>" in text and "forty terabytes" in text and "try this" in text
-    assert page.get_attribute("article h3 a", "href") == strict_page
+    assert page.get_attribute("#r-page a.main", "href") == strict_page
+    page.keyboard.press("Escape"); page.wait_for_selector("#reader", state="hidden")
 
     # Search, delete with a second click, revoke.
-    page.fill("#search", "nomatch"); page.wait_for_selector("text=Nothing matches.")
+    page.fill("#search", "nomatch"); page.wait_for_selector("text=Nothing here.")
     page.fill("#search", "forty"); page.wait_for_selector("article")
-    page.click("text=Delete"); page.click("text=Delete for good?")
+    page.hover("article"); page.click("article >> text=Delete"); page.click("text=Delete for good?")
     page.wait_for_selector("text=Nothing saved yet")
     page.click("#to-setup"); page.click("[data-code=sender]")
     page.wait_for_selector("#new-code:not([hidden])")
@@ -74,8 +76,9 @@ def test_hostile_clip_stays_text(server, pw):
         for (const k of ['title','text','note','page_text']) f.set(k, bad); f.set('url','https://a.example/'); await fetch('/api/clips',{method:'POST',body:f}) }""", bad)
     page.reload(); page.wait_for_selector("article")
     assert page.title() == "Clips" and page.locator("article img").count() == 0
+    page.click("article .face"); page.wait_for_selector("#reader[open]")
+    assert page.title() == "Clips" and page.locator("#r-page img").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.screenshot(path="/out/phone.png")
     b.close()
 
 

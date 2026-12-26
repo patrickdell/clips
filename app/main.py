@@ -6,7 +6,6 @@ import re
 import secrets
 import zipfile
 from contextlib import asynccontextmanager
-from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -16,9 +15,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from .guard import COOKIE, Guard, Throttle, TooBig
-from .images import NotAnImage, looks_like_image, save_jpeg
-from .output import Collection, digest_html, safe_url
-from .sorter import Sorter
+from .images import NotAnImage, looks_like_image, save_cover, save_jpeg
+from .output import Collection, safe_url, site
+from .sorter import Sorter, Topic
 from .store import CODE_MINUTES, Store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -26,7 +25,6 @@ logging.getLogger("httpx2").setLevel(logging.WARNING)
 log = logging.getLogger("clips")
 
 DATA = Path(os.environ.get("CLIPS_DATA", "/data"))
-PUBLIC_URL = os.environ.get("CLIPS_PUBLIC_URL", "http://localhost:8087").rstrip("/")
 STATIC = Path(__file__).parent / "static"
 EXTENSION = Path(__file__).parent.parent / "extension"
 INTERESTS = Path(__file__).parent.parent / "interests.md"
@@ -43,7 +41,7 @@ pair_misses = Throttle(20, 600)
 @asynccontextmanager
 async def lifespan(_):
     global store, sorter, collection
-    for d in ("images", "collection", "digest", "backup"):
+    for d in ("images", "collection", "backup"):
         (DATA / d).mkdir(parents=True, exist_ok=True)
     store = Store(DATA / "clips.db")
     collection = Collection(DATA / "collection")
@@ -157,6 +155,11 @@ def extension_zip():
                     headers={"content-disposition": 'attachment; filename="clips-button.zip"'})
 
 
+def drop_pictures(clip: dict):
+    for name in (f"{clip['id']}.jpg", f"{clip['id']}-cover.jpg"):
+        (DATA / "images" / name).unlink(missing_ok=True)
+
+
 # --- clips ---------------------------------------------------------------------------
 def from_text(clip: dict, text: str):
     """Phones often put the link inside the text. Pull it out if there is no link yet."""
@@ -199,14 +202,15 @@ async def read_clip(request: Request, device: dict):
             try:
                 await run_in_threadpool(save_jpeg, picture, DATA / "images" / f"{clip['id']}.jpg")
                 clip["image"] = f"{clip['id']}.jpg"
+                if form.get("focus"):
+                    await run_in_threadpool(save_cover, DATA / "images", clip["id"], str(form["focus"]))
             except NotAnImage as e:
                 trouble = str(e)
         if not (clip["url"] or clip["text"] or clip["image"] or clip["note"]):
             raise ValueError(trouble or "There was nothing in that clip.")
         clip["trouble"] = trouble
     if not store.add(clip):
-        if clip["image"]:
-            (DATA / "images" / clip["image"]).unlink(missing_ok=True)
+        drop_pictures(clip)
         return store.by_client_id(client_id), False
     try:
         collection.write(store.get(clip["id"]))
@@ -236,13 +240,57 @@ async def share(request: Request):
 
 
 @app.get("/api/clips")
-def list_clips(topic: str = "", q: str = "", before: str = "", limit: int = 40):
-    found = store.find(topic[:40], q.strip()[:100], before[:16], max(1, min(limit, 100)))
-    for c in found:
-        for private in ("client_id", "device_id", "next_try", "digested", "attempts"):
-            c.pop(private)
-        c["page_text"] = c["page_text"][:1500]
-    return {"clips": found, "topics": store.topics(), "problem": sorter.problem}
+def list_clips(topic: str = "", site: str = "", q: str = "", before: str = "", limit: int = 40, hidden: bool = False):
+    found = store.find(topic[:40], q.strip()[:100], before[:16], max(1, min(limit, 100)), site[:260], hidden)
+    return {"clips": [public(c) for c in found], "topics": store.topics(), "hidden": store.hidden_count(), "choices": [t.value for t in Topic], "problem": sorter.problem}
+
+
+def public(c: dict) -> dict:
+    for private in ("client_id", "device_id", "next_try", "digested", "attempts"):
+        c.pop(private)
+    c["page_text"] = c["page_text"][:4000]
+    c["site"] = site(c["url"])
+    c["cover"] = cover(c["id"]) if c["image"] else ""
+    return c
+
+
+def cover(clip_id: str) -> str:
+    name = f"{clip_id}-cover.jpg"
+    return "/images/" + (name if (DATA / "images" / name).exists() else f"{clip_id}.jpg")
+
+
+@app.get("/api/groups")
+def groups(by: str = "topic"):
+    found = store.groups("site" if by == "site" else "topic")
+    return {"groups": [{"name": g["name"], "n": g["n"], "cover": cover(g["clip"]) if g["clip"] else ""} for g in found]}
+
+
+@app.get("/api/clips/{clip_id}")
+def one_clip(clip_id: str):
+    clip = store.get(clip_id) if CLIP_ID.fullmatch(clip_id) else None
+    return public(clip) if clip else fail(404, "That clip is gone.")
+
+
+@app.patch("/api/clips/{clip_id}")
+async def change_clip(clip_id: str, request: Request):
+    """Pick a topic by hand (the sorter keeps it, and still adds a title and summary), or hide and show a clip."""
+    try:
+        body = await request.json()
+        topic, hidden = body.get("topic"), body.get("hidden")
+    except (ValueError, AttributeError):
+        return fail(400, "Bad request.")
+    if topic is not None and topic not in ["", *(t.value for t in Topic)]:
+        return fail(400, "No such topic.")
+    if hidden is not None and not isinstance(hidden, bool):
+        return fail(400, "Bad request.")
+    if not CLIP_ID.fullmatch(clip_id) or not store.get(clip_id):
+        return fail(404, "That clip is gone.")
+    if hidden is not None:
+        store.set_hidden(clip_id, hidden)
+    if topic is not None:
+        store.set_topic(clip_id, topic)
+        collection.write(store.get(clip_id))
+    return {"ok": True}
 
 
 @app.delete("/api/clips/{clip_id}")
@@ -252,15 +300,14 @@ def delete_clip(clip_id: str):
         return fail(404, "No such clip.")
     store.delete(clip_id)
     collection.remove(clip)
-    if clip["image"]:
-        (DATA / "images" / clip["image"]).unlink(missing_ok=True)
+    drop_pictures(clip)
     return {"ok": True}
 
 
 @app.get("/images/{clip_id}.jpg")
 def image(clip_id: str):
     path = DATA / "images" / f"{clip_id}.jpg"
-    if not CLIP_ID.fullmatch(clip_id) or not path.exists():
+    if not CLIP_ID.fullmatch(clip_id.removesuffix("-cover")) or not path.exists():
         return fail(404, "No such picture.")
     return FileResponse(path, media_type="image/jpeg", headers={"cache-control": "private, max-age=86400"})
 
@@ -269,23 +316,6 @@ def image(clip_id: str):
 @app.post("/admin/code")
 def admin_code():
     return {"code": store.new_code("full"), "minutes": CODE_MINUTES}
-
-
-@app.post("/admin/digest")
-def admin_digest():
-    clips = store.undigested()
-    if not clips:
-        return {"ids": [], "file": ""}
-    name = f"digest-{datetime.now():%Y-%m-%d}.html"
-    (DATA / "digest" / name).write_text(digest_html(clips, PUBLIC_URL, sorter.problem), "utf-8")
-    return {"ids": [c["id"] for c in clips], "file": name}
-
-
-@app.post("/admin/digest/sent")
-async def admin_digest_sent(request: Request):
-    ids = [i for i in (await request.json())["ids"] if CLIP_ID.fullmatch(str(i))]
-    store.mark_digested(ids)
-    return {"ok": True}
 
 
 @app.post("/admin/backup")

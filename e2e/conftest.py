@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 SITE = "http://localhost:8080"
 PAGE = """<!doctype html><title>I built a thing &lt;b&gt;</title><body style="margin:0;background:rgb(200,30,90)">
-<nav>MENU JUNK</nav><shreddit-post><h1 id=h>My NAS tool v2</h1><p>It syncs <b id=pick>forty terabytes</b> nightly.</p></shreddit-post>"""
+<nav>MENU JUNK</nav><shreddit-post><div><template shadowrootmode="open"><canvas width=600 height=300 style="background:rgb(20,160,60)"></canvas></template></div><h1 id=h>My NAS tool v2</h1><p>It syncs <b id=pick>forty terabytes</b> nightly.</p></shreddit-post>"""
 
 
 POST = """<article><shreddit-post permalink="/r/homelab/comments/id{n}/post_{n}/" post-title="Post number {n}" style="display:block;height:{h}px;border:1px solid">

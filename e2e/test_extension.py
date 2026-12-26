@@ -53,6 +53,15 @@ def test_button(server, strict_page, extension, pw, tmp_path):
     r, g, b = im.getpixel((im.width - 40, 24))
     assert abs(r - 200) < 12                                               # and our own message is not in it
 
+    # The cover is the picture inside the post, even when the site tucks it away in a component.
+    assert c["cover"].endswith("-cover.jpg")
+    raw = page.evaluate("u => fetch(u).then(r => r.arrayBuffer()).then(b => [...new Uint8Array(b)])", c["cover"])
+    im = Image.open(io.BytesIO(bytes(raw)))
+    assert abs(im.width / im.height - 2) < 0.05
+    for spot in ((5, 5), (im.width - 6, im.height - 6)):
+        r, g, b = im.getpixel(spot)
+        assert abs(r - 20) < 15 and abs(g - 160) < 15 and abs(b - 60) < 15
+
     # In a feed, the words and link belong to the post on screen, not the first one.
     feed = ctx.new_page(); feed.goto("http://localhost:9000/feed"); feed.bring_to_front()
     feed.evaluate("document.querySelectorAll('shreddit-post')[4].scrollIntoView()"); time.sleep(0.3)

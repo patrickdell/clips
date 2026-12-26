@@ -1,4 +1,4 @@
-"""Commands for the server itself:  docker exec clips python -m app.admin code|status|digest|sent|backup"""
+"""Commands for the server itself:  docker exec clips python -m app.admin code|status|backup"""
 import json
 import os
 import sys
@@ -18,10 +18,8 @@ if __name__ == "__main__":
     if what == "code":
         r = call("code")
         print(f"\n   {r['code'][:4]} {r['code'][4:]}\n\nType this on the Clips page. It works once, for {r['minutes']} minutes.")
-    elif what in ("digest", "status"):
+    elif what == "status":
         print(json.dumps(call(what)))
-    elif what == "sent":
-        call("digest/sent", {"ids": sys.stdin.read().split()})
     elif what == "backup":
         call("backup")
     else:

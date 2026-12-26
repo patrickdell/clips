@@ -1,7 +1,6 @@
-"""What leaves the app: Markdown copies for Claude sessions, and the daily digest email."""
+"""Markdown copies of every clip, for Claude sessions, and the rules for links."""
 import re
 from datetime import datetime
-from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,6 +16,19 @@ def safe_url(url: str) -> str:
         return ""
     ok = parts.scheme in ("http", "https") and parts.netloc and not re.search(r"[\s<>\"'\x00-\x1f]", url)
     return url[:2000] if ok else ""
+
+
+def site(url: str) -> str:
+    """Where a clip came from: a subreddit, or the site's name."""
+    try:
+        parts = urlsplit(url or "")
+        host = (parts.hostname or "").removeprefix("www.")
+    except ValueError:
+        return ""
+    sub = re.match(r"/(r|user)/([\w-]{1,40})(/|$)", parts.path)
+    if sub and (host == "reddit.com" or host.endswith(".reddit.com")):
+        return ("r/" if sub[1] == "r" else "u/") + sub[2]
+    return host
 
 
 def heading(c: dict) -> str:
@@ -63,33 +75,3 @@ class Collection:
 
     def remove(self, c):
         self.path(c).unlink(missing_ok=True)
-
-
-def digest_html(clips: list[dict], public_url: str, problem: str = "") -> str:
-    groups = {}
-    for c in clips:
-        groups.setdefault(c["topic"] if c["status"] == "sorted" else "Not sorted yet", []).append(c)
-    out = ['<div style="max-width:640px;margin:0 auto;font:16px/1.5 -apple-system,Segoe UI,Arial,sans-serif;color:#1c1c1a">',
-           f'<p style="font-size:22px;font-weight:600;margin:16px 0 4px">Your clips, {datetime.now():%A %B} {datetime.now().day}</p>',
-           f'<p style="margin:0 0 20px;color:#5f5e5a">{len(clips)} saved since the last digest</p>']
-    if problem:
-        out.append(f'<p style="padding:10px 12px;background:#faeeda;color:#633806">{escape(problem)}</p>')
-    useful = [c for c in clips if c["why"]]
-    if useful:
-        out.append('<p style="font-size:18px;font-weight:600;margin:20px 0 6px">Worth a look for your projects</p>')
-        for c in useful:
-            out.append(f'<p style="margin:0 0 10px"><b>{_link(c, public_url)}</b><br>{escape(c["why"])}</p>')
-    for topic, items in sorted(groups.items(), key=lambda g: (g[0] == "Not sorted yet", -len(g[1]))):
-        out.append(f'<p style="font-size:18px;font-weight:600;margin:24px 0 6px">{escape(topic)}</p>')
-        for c in items:
-            host = urlsplit(c["url"]).hostname or ""
-            out.append(f'<p style="margin:0 0 12px">{_link(c, public_url)}'
-                       + (f' <span style="color:#5f5e5a">{escape(host.removeprefix("www."))}</span>' if host else "")
-                       + (f'<br>{escape(c["summary"])}' if c["summary"] else "")
-                       + (f'<br><i>Your note: {escape(c["note"])}</i>' if c["note"] else "") + "</p>")
-    out.append(f'<p style="margin:28px 0;color:#5f5e5a"><a href="{escape(public_url)}/">Open all clips</a></p></div>')
-    return "\n".join(out)
-
-
-def _link(c, public_url):
-    return f'<a href="{escape(c["url"] or public_url + "/#" + c["id"], quote=True)}">{escape(heading(c))}</a>'

@@ -97,18 +97,72 @@ def test_flood_is_limited(owner):
     assert codes[-1] == 429 and codes[:60] == [201] * 60
 
 
-def test_digest_and_backup(owner):
-    assert owner.post("/admin/digest", headers=owner.admin).json()["ids"] == []
-    owner.post("/api/clips", data={"url": "https://a.example/", "title": "<img src=x onerror=1>", "note": "<b>n</b>"})
-    r = owner.post("/admin/digest", headers=owner.admin).json()
-    html = (owner.main.DATA / "digest" / r["file"]).read_text("utf-8")
-    assert "<img" not in html and "<b>n" not in html and "https://a.example/" in html
-    assert owner.post("/admin/digest", headers=owner.admin).json()["ids"] == r["ids"]    # not lost if the email fails
-    owner.post("/admin/digest/sent", headers=owner.admin, json={"ids": r["ids"]})
-    assert owner.post("/admin/digest", headers=owner.admin).json()["ids"] == []
+def test_backup(owner):
+    owner.post("/api/clips", data={"note": "keep"})
     for _ in range(2):
         assert owner.post("/admin/backup", headers=owner.admin).status_code == 200
     from app.store import Store
     s = Store(owner.main.DATA / "backup" / "clips.db")
     assert len(s.find()) == 1
     s.close()
+
+
+def add(owner, **data):
+    return owner.post("/api/clips", data=data).json()["id"]
+
+
+def test_hide_and_bring_back(owner):
+    a, b = add(owner, note="one"), add(owner, note="two")
+    assert owner.patch(f"/api/clips/{a}", json={"hidden": True}).status_code == 200
+    r = owner.get("/api/clips").json()
+    assert [c["id"] for c in r["clips"]] == [b] and r["hidden"] == 1 and r["topics"] == [{"topic": "Unsorted", "n": 1}]
+    assert [c["id"] for c in owner.get("/api/clips?hidden=true").json()["clips"]] == [a]
+    assert owner.get("/api/clips?q=one").json()["clips"] == []
+    assert owner.get("/api/groups?by=topic").json()["groups"][0]["n"] == 1
+    owner.patch(f"/api/clips/{a}", json={"hidden": False})
+    assert len(owner.get("/api/clips").json()["clips"]) == 2
+
+
+def test_topic_by_hand_survives_the_sorter(owner):
+    a = add(owner, note="x")
+    assert owner.patch(f"/api/clips/{a}", json={"topic": "Games"}).status_code == 200
+    owner.main.store.sorted(a, {"topic": "AI", "title": "T", "summary": "S", "why": "", "tags": []})
+    c = owner.get(f"/api/clips/{a}").json()
+    assert (c["topic"], c["ai_title"]) == ("Games", "T")
+    assert "- Topic: Games" in next((owner.main.DATA / "collection").rglob("*.md")).read_text("utf-8")
+    for bad in ({"topic": "Hacked"}, {"topic": 5}, {"hidden": "yes"}, []):
+        assert owner.patch(f"/api/clips/{a}", json=bad).status_code == 400
+    assert owner.patch("/api/clips/0123456789abcdef", json={"hidden": True}).status_code == 404
+
+
+def test_sites(owner):
+    for u in ("https://www.reddit.com/r/ClaudeAI/comments/1/x/", "https://old.reddit.com/r/ClaudeAI/", "https://www.example.com/r/ClaudeAI/", "https://evilreddit.com/r/x/"):
+        add(owner, url=u)
+    add(owner, note="no link")
+    g = {x["name"]: x["n"] for x in owner.get("/api/groups?by=site").json()["groups"]}
+    assert g == {"r/ClaudeAI": 2, "example.com": 1, "evilreddit.com": 1, "No link": 1}
+    assert len(owner.get("/api/clips", params={"site": "r/ClaudeAI"}).json()["clips"]) == 2
+    assert len(owner.get("/api/clips", params={"site": "No link"}).json()["clips"]) == 1
+
+
+@pytest.mark.parametrize("focus,size", [("0.25,0.5,0.5,0.25", (150, 50)), ("0.9,0,0.5,1", (30, 200)), ("nan,0,1,1", None), ("0,0,inf,1", None),
+                                        ("-1,0,1,1", None), ("a", None), ("0,0,1", None), ("0,0,0,0", None)])
+def test_cover(owner, focus, size):
+    i = owner.post("/api/clips", data={"focus": focus}, files={"image": ("s.png", png())}).json()["id"]
+    c = owner.get("/api/clips").json()["clips"][0]
+    assert c["cover"] == f"/images/{i}{'-cover' if size else ''}.jpg"
+    if size:
+        assert Image.open(io.BytesIO(owner.get(c["cover"]).content)).size == size
+    owner.delete(f"/api/clips/{i}")
+    assert not list((owner.main.DATA / "images").iterdir())
+
+
+def test_older_database_is_upgraded(tmp_path):
+    import sqlite3
+    from app import store as st
+    db = sqlite3.connect(tmp_path / "old.db"); db.executescript(st.SCHEMA)
+    db.execute("INSERT INTO clips(id,created,topic,status) VALUES('a','2026-12-26T00:00:00.000+00:00','','new')"); db.commit(); db.close()
+    for _ in range(2):
+        s = st.Store(tmp_path / "old.db")
+        assert s.find()[0]["hidden"] == 0
+        s.close()
