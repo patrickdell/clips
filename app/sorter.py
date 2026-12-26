@@ -35,8 +35,12 @@ class Kind(str, Enum):
     project = "Project"
 
 
+Label = Enum("Label", {**{k.name: k.value for k in Kind}, "advice": "Advice"}, type=str)   # Advice is thrown away: a place
+# for general tips, which otherwise come back dressed up as ideas and to-dos
+
+
 class Takeaway(BaseModel):
-    kind: Kind
+    kind: Label
     text: str
     quote: str
 
@@ -75,11 +79,17 @@ Fill in the form:
 - tags: up to five short lowercase tags. Prefer one from tags_used_before when it means the same thing.
 - takeaways: up to three things worth keeping on a list of their own, best first. Many clips have one or none: an
   empty list is a good answer. Leave out praise, jokes, prices, vote counts and anything obvious.
-  - kind To-do: one concrete thing to try, read or check that the clip points to. Start with a verb. It must make
+  - kind To-do: one concrete thing to try, read, watch or compare, that the clip or a commenter names: a sample, a
+    guide, a named technique, an alternative tool. Not a way of working. Start with a verb. It must make
     sense to someone who was not in the discussion: leave out questions put to the poster, advice meant only for the
     poster, and bugs or crashes one person had.
-  - kind Idea: something a person could make or do themselves, taken from what the clip shows.
-  - kind Insight: a technique, finding or lesson that is useful outside this clip. State the lesson itself.
+  - kind Idea: something a person could make or do themselves, taken from what the clip shows or a commenter suggests,
+    such as the same approach used on something else. Not a way of working.
+  - kind Insight: a specific, surprising finding or method with the detail that makes it usable (a number, a cause, a
+    named method). Most clips have none.
+  - kind Advice: general good practice (test first, review the code, plan ahead, give good references), what most people
+    in that field already know, or how the poster's own project works or was made. This is the right label for most
+    lessons, also when they could be worded as an idea or a thing to do.
   - kind Project: a tool, project or resource that can be used or visited. Start with its name, then what it does.
   - text: under 140 characters, understandable without the clip. Never say who the reader is, what they work on or
     why it suits them; you do not know. Never tell anyone to install something or run
@@ -127,10 +137,13 @@ def grounded(takeaways, *sources: str) -> list[dict]:
     """Only takeaways whose quote really is in the clip: this is what keeps invented ones out."""
     source, out = plain("\n".join(sources)), []
     for t in takeaways:
+        if t.kind is Label.advice:
+            continue
         text, quote = " ".join(t.text.split())[:200], " ".join(t.quote.split()).strip(" .\u2026\"'\u201c\u201d")[:300]
         if text and len(quote.split()) >= 3 and plain(quote) in source and not COMMAND.search(text):
             out.append({"kind": t.kind.value, "text": text, "quote": quote})
-    return out[:3]
+    first = next((t for t in out if t["kind"] == Kind.insight.value), None)
+    return [t for t in out if t["kind"] != Kind.insight.value or t is first][:3]   # one insight at most
 
 
 def classify(client, clip: dict, image: Path | None, known_tags: list[str] = ()) -> dict:

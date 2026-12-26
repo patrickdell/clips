@@ -187,3 +187,10 @@ def test_items_refuse_nonsense_and_senders(owner, sender):
     owner.cookies.clear()
     assert owner.get("/api/items").status_code == 401 and owner.get("/api/items", headers=sender).status_code == 403
     assert owner.patch("/api/items/1", json={"state": "done"}, headers=sender).status_code == 403
+
+
+def test_general_advice_is_dropped_and_one_insight_is_kept():
+    from app.sorter import Takeaway, grounded
+    q = "one two three four"
+    found = [Takeaway(kind=k, text=t, quote=q) for k, t in (("Advice", "Test first"), ("Insight", "A"), ("Insight", "B"), ("Project", "P"))]
+    assert [t["text"] for t in grounded(found, q)] == ["A", "P"]
