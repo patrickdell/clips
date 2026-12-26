@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Save a clip</title>
+<link rel="icon" href="/static/icon-192.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/add.js" type="module"></script>
+</head>
+<body>
+<main class="narrow">
+  <h1>Save this clip?</h1>
+  <form id="add">
+    <p id="what" class="title"></p>
+    <p id="where" class="meta"></p>
+    <p id="picked" class="quote" hidden></p>
+    <label for="note">Note (optional)</label>
+    <input id="note" autocomplete="off" maxlength="5000">
+    <button id="save" class="main" type="submit">Save</button>
+  </form>
+  <p id="message" role="status" hidden></p>
+</main>
+</body>
+</html>

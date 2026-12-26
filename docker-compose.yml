@@ -1,0 +1,29 @@
+services:
+  clips:
+    build:
+      context: .
+      target: run
+    image: clips-clips
+    container_name: clips
+    restart: unless-stopped
+    env_file:
+      - path: .env          # ANTHROPIC_API_KEY, written by setup.ps1. Without it clips are saved but not sorted.
+        required: false
+    environment:
+      CLIPS_PUBLIC_URL: https://clips.patrickdell.ca
+      TZ: America/Toronto
+    volumes:
+      - ./data:/data
+      - ./interests.md:/srv/interests.md:ro
+    ports:
+      - "8087:8080"
+    # Reachable from the internet through the tunnel, so it gets as little as possible.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 200
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"   # built here, nothing to pull

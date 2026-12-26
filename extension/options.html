@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clips button</title>
+<style>
+:root{color-scheme:light dark}
+body{max-width:440px;margin:48px auto;padding:0 16px;font:16px/1.5 system-ui,sans-serif}
+label{display:block;margin:16px 0 4px}
+input{width:100%;box-sizing:border-box;padding:10px;font:inherit}
+#code{font:600 22px ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase}
+button{margin-top:20px;padding:10px 16px;font:inherit}
+</style>
+<script src="options.js" type="module"></script>
+</head>
+<body>
+<h1>Clips button</h1>
+<p id="status" role="status"></p>
+<form id="pair">
+  <label for="code">Code from the Clips page (Devices)</label>
+  <input id="code" autocomplete="off" spellcheck="false" maxlength="12" required>
+  <label for="name">Name for this browser</label>
+  <input id="name" autocomplete="off" maxlength="60" required>
+  <button type="submit">Connect</button>
+</form>
+</body>
+</html>

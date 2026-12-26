@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clips</title>
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1c1a" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" type="module"></script>
+</head>
+<body>
+<header>
+  <h1>Clips</h1>
+  <nav id="nav" hidden>
+    <button id="to-list" type="button">Saved</button>
+    <button id="to-setup" type="button">Devices</button>
+  </nav>
+</header>
+<main>
+  <p id="message" role="status" hidden></p>
+
+  <section id="connect" hidden>
+    <h2>Connect this browser</h2>
+    <form id="pair">
+      <label for="code">Code</label>
+      <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required>
+      <label for="device-name">Name for this device</label>
+      <input id="device-name" autocomplete="off" maxlength="60" required>
+      <button class="main" type="submit">Connect</button>
+    </form>
+  </section>
+
+  <section id="list" hidden>
+    <input id="search" type="search" placeholder="Search clips" aria-label="Search clips">
+    <div id="topics" role="group" aria-label="Topics"></div>
+    <div id="clips"></div>
+    <button id="more" type="button" hidden>Show older</button>
+  </section>
+
+  <section id="setup" hidden>
+    <h2>Add a device</h2>
+    <p>Get a code here, then type it on the other device within ten minutes.</p>
+    <div class="row">
+      <button type="button" data-code="sender">Code for the browser button</button>
+      <button type="button" data-code="browser">Code for Android or another browser</button>
+      <button type="button" id="iphone">Key for an iPhone Shortcut</button>
+    </div>
+    <p id="new-code" hidden></p>
+    <div id="new-key" hidden>
+      <p>Copy this into the Shortcut now. It is shown only once, and can only send clips.</p>
+      <input id="key" readonly aria-label="Key for the Shortcut">
+      <p><button type="button" id="copy">Copy</button></p>
+    </div>
+    <h2>Bookmark button</h2>
+    <p>For browsers where the Clips extension cannot be installed. Drag this to the bookmarks bar. It sends the title, link and highlighted text, but no screenshot.</p>
+    <p><a id="bookmarklet" class="mark" href="#">Clip this</a></p>
+    <h2>Connected devices</h2>
+    <ul id="devices"></ul>
+  </section>
+</main>
+</body>
+</html>
