@@ -1,7 +1,7 @@
 import pytest
 from conftest import png
 
-PRIVATE = [("GET", "/api/me"), ("GET", "/api/clips"), ("POST", "/api/clips"), ("GET", "/api/devices"), ("POST", "/api/devices/code"),
+PRIVATE = [("GET", "/api/me"), ("GET", "/api/clips"), ("POST", "/api/clips"), ("GET", "/api/devices"), ("GET", "/api/extension.zip"), ("POST", "/api/devices/code"),
            ("DELETE", "/api/devices/abc"), ("DELETE", "/api/clips/0123456789abcdef"), ("GET", "/images/0123456789abcdef.jpg"),
            ("POST", "/share"), ("GET", "/docs"), ("GET", "/openapi.json"), ("GET", "/anything")]
 

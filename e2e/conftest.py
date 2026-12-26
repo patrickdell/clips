@@ -18,6 +18,11 @@ PAGE = """<!doctype html><title>I built a thing &lt;b&gt;</title><body style="ma
 <nav>MENU JUNK</nav><shreddit-post><h1 id=h>My NAS tool v2</h1><p>It syncs <b id=pick>forty terabytes</b> nightly.</p></shreddit-post>"""
 
 
+POST = """<article><shreddit-post permalink="/r/homelab/comments/id{n}/post_{n}/" post-title="Post number {n}" style="display:block;height:{h}px;border:1px solid">
+<h2>Post number {n}</h2><p>words of post {n}</p></shreddit-post></article>"""
+FEED = '<!doctype html><title>Reddit feed</title><body style="margin:0"><main><h1>r/homelab</h1>%s</main>'
+
+
 class Server:
     def __init__(self, tmp):
         self.env = {**os.environ, "CLIPS_DATA": str(tmp / "data"), "CLIPS_ADMIN_FILE": "/tmp/clips-admin", "CLIPS_PUBLIC_URL": SITE}
@@ -56,7 +61,9 @@ def strict_page():
             self.send_header("content-type", "text/html")
             self.send_header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'")
             self.send_header("cross-origin-opener-policy", "same-origin")
-            self.end_headers(); self.wfile.write(PAGE.encode())
+            tall = {"/feed": 700, "/short": 200}.get(self.path)
+            body = FEED % "".join(POST.format(n=n, h=tall) for n in range(1, 9)) if tall else PAGE
+            self.end_headers(); self.wfile.write(body.encode())
         def log_message(self, *a): pass
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 9000), H)
     threading.Thread(target=s.serve_forever, daemon=True).start()

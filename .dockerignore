@@ -1,7 +1,6 @@
 .git
 .env
 data
-extension
 scripts
 **/__pycache__
 .pytest_cache

@@ -94,8 +94,10 @@ async function setup() {
 for (const b of document.querySelectorAll('[data-code]')) b.addEventListener('click', guard(async () => {
   const r = await post('/api/devices/code', { kind: b.dataset.code });
   $('new-code').replaceChildren(el('b', { className: 'code', textContent: r.code.slice(0, 4) + ' ' + r.code.slice(4) }), ` works once, for ${r.minutes} minutes.`);
+  b.closest('p').after($('new-code'));   // show it beside the button that asked
   $('new-code').hidden = false;
 }));
+$('post-to').textContent = location.origin + '/api/clips';
 $('iphone').addEventListener('click', guard(async () => {
   const { code } = await post('/api/devices/code', { kind: 'sender' });
   const { key } = await post('/api/pair', { code, name: 'iPhone Shortcut', kind: 'sender' });

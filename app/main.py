@@ -1,8 +1,10 @@
 """Clips: a private inbox for things worth keeping from the web."""
+import io
 import logging
 import os
 import re
 import secrets
+import zipfile
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -26,6 +28,7 @@ log = logging.getLogger("clips")
 DATA = Path(os.environ.get("CLIPS_DATA", "/data"))
 PUBLIC_URL = os.environ.get("CLIPS_PUBLIC_URL", "http://localhost:8087").rstrip("/")
 STATIC = Path(__file__).parent / "static"
+EXTENSION = Path(__file__).parent.parent / "extension"
 INTERESTS = Path(__file__).parent.parent / "interests.md"
 ADMIN_FILE = Path(os.environ.get("CLIPS_ADMIN_FILE", "/tmp/clips-admin"))
 ADMIN_TOKEN = secrets.token_urlsafe(32)
@@ -142,6 +145,16 @@ async def device_code(request: Request):
 @app.delete("/api/devices/{device_id}")
 def revoke(device_id: str):
     return {"ok": True} if store.revoke(device_id) else fail(404, "No such device.")
+
+
+@app.get("/api/extension.zip")
+def extension_zip():
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(EXTENSION.iterdir()):
+            z.write(f, f"clips-button/{f.name}")
+    return Response(out.getvalue(), media_type="application/zip",
+                    headers={"content-disposition": 'attachment; filename="clips-button.zip"'})
 
 
 # --- clips ---------------------------------------------------------------------------

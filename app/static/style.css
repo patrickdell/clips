@@ -24,7 +24,8 @@ button.quiet{background:none;border-color:transparent;color:var(--soft);font-siz
 button.quiet[data-sure=yes]{color:var(--ink);border-color:var(--ink)}
 button:disabled{opacity:.5}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.row{display:flex;flex-wrap:wrap;gap:8px}
+ol{padding-left:24px;margin:8px 0}
+li{margin:4px 0}
 #topics{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 16px}
 #topics button{padding:7px 12px;font-size:14px}
 article{padding:16px 0;border-top:1px solid var(--line)}

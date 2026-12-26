@@ -50,6 +50,11 @@ def test_page_and_bookmark(server, strict_page, pw):
     page.click("#to-setup"); page.click("[data-code=sender]")
     page.wait_for_selector("#new-code:not([hidden])")
     assert re.search(r"[A-Z0-9]{4} [A-Z0-9]{4}", page.inner_text("#new-code"))
+    with page.expect_download() as d:
+        page.click("text=Download the button")
+    import zipfile
+    names = zipfile.ZipFile(d.value.path()).namelist()
+    assert "clips-button/manifest.json" in names and "clips-button/background.js" in names
     page.click("#iphone"); page.wait_for_selector("#new-key:not([hidden])")
     key = page.input_value("#key")
     sent = page.request.post(SITE + "/api/clips", headers={"Authorization": key}, form={"item": "https://redd.it/x"})

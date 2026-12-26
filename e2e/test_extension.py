@@ -53,15 +53,28 @@ def test_button(server, strict_page, extension, pw, tmp_path):
     r, g, b = im.getpixel((im.width - 40, 24))
     assert abs(r - 200) < 12                                               # and our own message is not in it
 
+    # In a feed, the words and link belong to the post on screen, not the first one.
+    feed = ctx.new_page(); feed.goto("http://localhost:9000/feed"); feed.bring_to_front()
+    feed.evaluate("document.querySelectorAll('shreddit-post')[4].scrollIntoView()"); time.sleep(0.3)
+    hotkey(); until(lambda: len(clips()) == 2)
+    c = clips()[0]
+    assert c["url"] == "http://localhost:9000/r/homelab/comments/id5/post_5/" and c["title"] == "Post number 5"
+    assert "words of post 5" in c["page_text"] and "words of post 1" not in c["page_text"] and "words of post 6" not in c["page_text"]
+    # Several posts equally visible: say nothing rather than guess.
+    feed.goto("http://localhost:9000/short"); time.sleep(0.3); hotkey(); until(lambda: len(clips()) == 3)
+    c = clips()[0]
+    assert c["page_text"] == "" and c["url"].endswith("/short") and c["image"]
+    feed.close(); site.bring_to_front(); time.sleep(0.3)
+
     # 2. Server down: the clip waits here, then goes out once, without doubles.
     server.stop(); hotkey()
     until(lambda: "will send later" in (site.inner_text("#clips-said") if site.locator("#clips-said").count() else ""))
     assert sw.evaluate("chrome.storage.local.get('waiting').then(r => r.waiting.length)") == 1
     server.start()
     time.sleep(2); hotkey()
-    until(lambda: len(clips()) == 3)
+    until(lambda: len(clips()) == 5)
     until(lambda: sw.evaluate("chrome.storage.local.get('waiting').then(r => r.waiting.length)") == 0)
-    time.sleep(1); assert len(clips()) == 3
+    time.sleep(1); assert len(clips()) == 5
 
     # 3. A send-only key cannot read, and a disconnected one is told so.
     status = sw.evaluate(f"chrome.storage.local.get('key').then(r => fetch('{SITE}/api/clips', {{headers: {{Authorization: 'Bearer ' + r.key}}}})).then(r => r.status)")
@@ -70,5 +83,5 @@ def test_button(server, strict_page, extension, pw, tmp_path):
         await fetch('/api/devices/' + d.id, {method: 'DELETE'}) }""")
     time.sleep(2); hotkey()
     until(lambda: "not connected any more" in (site.inner_text("#clips-said") if site.locator("#clips-said").count() else ""))
-    assert len(clips()) == 3
+    assert len(clips()) == 5
     ctx.close()

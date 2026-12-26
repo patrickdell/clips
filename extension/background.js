@@ -30,8 +30,32 @@ chrome.action.onClicked.addListener(async tab => {
 async function readPage(tabId) {
   try {
     const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
-      const main = document.querySelector('shreddit-post, article, main, [role=main]') || document.body;
-      return { text: String(getSelection()).slice(0, 10000), page_text: (main?.innerText || '').slice(0, 8000) };
+      const text = String(getSelection()).slice(0, 10000);
+      const reddit = [...document.querySelectorAll('shreddit-post')];
+      const posts = reddit.length ? reddit : [...document.querySelectorAll('article')].filter(a => !a.parentElement.closest('article'));
+      const main = document.querySelector('main, [role=main]');
+      const one = (posts.length === 1 && !reddit.length ? posts[0] : main) || posts[0] || document.body;   // a Reddit post's page: post and comments
+      if (posts.length < 2 || location.pathname.includes('/comments/')) return { text, page_text: (one.innerText || '').slice(0, 8000) };
+
+      // A feed: take the post that fills most of the screen, so the words match the picture.
+      const seen = posts.map(post => {
+        const r = post.getBoundingClientRect();
+        const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0), w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+        return { post, area: Math.max(h, 0) * Math.max(w, 0) };
+      }).sort((a, b) => b.area - a.area);
+      if (!seen[0].area || seen[0].area < seen[1].area * 1.5) return { text };   // unclear: no words beats wrong words
+      const { post } = seen[0];
+      const found = { text, page_text: (post.innerText || '').slice(0, 8000) };
+      const link = post.getAttribute('permalink') || post.querySelector('a[href*="/comments/"]')?.getAttribute('href');
+      if (link) {
+        const url = new URL(link, location.href);
+        if (url.origin === location.origin) {
+          found.url = url.href;
+          const title = post.getAttribute('post-title') || post.querySelector('h1, h2, h3')?.innerText;
+          if (title) found.title = title.trim().slice(0, 300);
+        }
+      }
+      return found;
     } });
     return result || {};
   } catch { return {}; }   // PDFs and the like: the picture and link are still worth having

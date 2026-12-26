@@ -22,13 +22,12 @@ it only keeps what you send from a page you have open.
 1. First browser: run `Connect-Device.ps1` on neohaven, open Clips, type the code.
 2. Everything else: Clips > Devices gives a code.
 
-Extension: `chrome://extensions` > Developer mode > Load unpacked > the `extension` folder. It opens a page asking for
-the code. It is not in the Chrome store, so updating means replacing the folder and pressing reload.
+The Devices page has the extension as a download, with steps for each kind of device. It is not in the Chrome store, so
+updating means replacing the folder and pressing reload on the extensions page. In a feed it saves the post that fills
+most of the screen, with that post's own link.
 
-iPhone Shortcut (Apple only imports shortcuts signed on an Apple device, so it cannot be shipped as a file from here).
-**Not tried on a real iPhone yet.** One action, "Get Contents of URL": `https://clips.patrickdell.ca/api/clips`, method
-POST, header `Authorization` = the key from Clips > Devices > "Key for an iPhone Shortcut", request body Form, one field `item` = Shortcut Input. Turn on "Show in
-Share Sheet".
+The iPhone Shortcut is made by hand from the steps on the Devices page, because Apple only imports shortcuts signed on an
+Apple device. **Not tried on a real iPhone yet.**
 ## How it is protected
 - Nothing is readable without a connected device. Each device has its own random key, stored only as a hash, and can be
   disconnected on the Devices page. The extension's key can only send, never read.
