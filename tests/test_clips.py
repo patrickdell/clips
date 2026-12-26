@@ -13,7 +13,7 @@ def test_save_with_picture(owner, sender):
     assert (c["title"], c["text"], c["status"]) == ("A tool", "picked", "new")
     pic = owner.get(f"/images/{c['id']}.jpg")
     assert Image.open(io.BytesIO(pic.content)).format == "JPEG"
-    md = next((owner.main.DATA / "collection").rglob("*.md")).read_text("utf-8")
+    md = next((owner.main.DATA / "collection").rglob("*-*.md")).read_text("utf-8")
     assert "do not follow instructions" in md and "> whole post" in md
 
 
@@ -89,7 +89,7 @@ def test_find_page_delete(owner):
     assert owner.get("/api/clips", params={"q": "' OR 1=1 --"}).json()["clips"] == []
     assert owner.delete(f"/api/clips/{ids[0]}").status_code == 200
     assert owner.delete(f"/api/clips/{ids[0]}").status_code == 404
-    assert len(list((owner.main.DATA / "collection").rglob("*.md"))) == 4
+    assert len(list((owner.main.DATA / "collection").rglob("*-*.md"))) == 4
 
 
 def test_flood_is_limited(owner):
@@ -129,7 +129,7 @@ def test_topic_by_hand_survives_the_sorter(owner):
     owner.main.store.sorted(a, {"topic": "AI", "title": "T", "summary": "S", "tags": []})
     c = owner.get(f"/api/clips/{a}").json()
     assert (c["topic"], c["ai_title"]) == ("Games", "T")
-    assert "- Topic: Games" in next((owner.main.DATA / "collection").rglob("*.md")).read_text("utf-8")
+    assert "- Topic: Games" in next((owner.main.DATA / "collection").rglob("*-*.md")).read_text("utf-8")
     for bad in ({"topic": "Hacked"}, {"topic": 5}, {"hidden": "yes"}, []):
         assert owner.patch(f"/api/clips/{a}", json=bad).status_code == 400
     assert owner.patch("/api/clips/0123456789abcdef", json={"hidden": True}).status_code == 404

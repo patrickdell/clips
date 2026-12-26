@@ -14,7 +14,7 @@ function button(text, className, run) {
 }
 function say(text) { $('message').textContent = text; $('message').hidden = !text; }
 function show(name) {
-  for (const s of ['connect', 'list', 'groups', 'setup']) $(s).hidden = s !== name;
+  for (const s of ['connect', 'list', 'groups', 'takeaways', 'setup']) $(s).hidden = s !== name;
   $('nav').hidden = name === 'connect';
   $('search').hidden = name === 'connect' || name === 'setup';
 }
@@ -151,6 +151,34 @@ async function groups(by) {
   if (!r.groups.length) $('groups').append(el('p', { className: 'meta', textContent: 'Nothing saved yet.' }));
 }
 
+// --- takeaways: to-dos, ideas, insights and projects found in the clips ---
+const KINDS = { 'To-do': 'To-dos', Idea: 'Ideas', Insight: 'Insights', Project: 'Projects' };
+async function takeaways(pick) {
+  const done = pick === 'done', kind = Object.hasOwn(KINDS, pick) ? pick : '';
+  const r = await api('/api/items?' + new URLSearchParams({ kind, state: done ? 'done' : 'open' }));
+  const all = Object.values(r.open).reduce((a, n) => a + n, 0);
+  const chip = (text, to, on) => { const a = el('a', { href: '#/takeaways' + to, textContent: text }); if (on) a.setAttribute('aria-current', 'true'); return a; };
+  $('kinds').replaceChildren(chip('All ' + all, '', !kind && !done), ...r.kinds.map(k => chip(KINDS[k] + ' ' + (r.open[k] || 0), '/' + k, kind === k)),
+    r.done || done ? chip('Done ' + r.done, '/done', done) : '');
+  const move = (i, state, words) => async () => {
+    await patch('/api/items/' + i.id, { state }); await takeaways(pick);
+    toast(words, async () => { await patch('/api/items/' + i.id, { state: i.state }); if (!$('takeaways').hidden) await takeaways(pick); });
+  };
+  const source = i => { const a = el('a', { href: '#/clip/' + i.clip, textContent: i.title }); a.addEventListener('click', () => { state.fromList = true; }); return a; };
+  const row = i => el('article', { className: 'item' + (done ? ' done' : '') },
+    el('div', {}, el('p', { className: 'what', textContent: i.text }),
+      el('p', { className: 'meta' }, source(i), i.site ? ' · ' + i.site : ''),
+      el('details', {}, el('summary', { textContent: 'Quote' }), el('q', { textContent: i.quote }))),
+    done ? button('Put back', '', move(i, 'open', 'Back on the list.')) : i.kind === 'To-do' ? button('Done', '', move(i, 'done', 'Done.')) : '',
+    done ? '' : button('Remove', '', move(i, 'removed', 'Removed.')));
+  for (const i of r.items) i.state = done ? 'done' : 'open';
+  $('items').replaceChildren(...(done ? r.items.map(row) : r.kinds.flatMap(k => {
+    const some = r.items.filter(i => i.kind === k);
+    return some.length ? [el('h2', { textContent: KINDS[k] }), ...some.map(row)] : [];
+  })));
+  if (!r.items.length) $('items').append(el('p', { className: 'meta', textContent: done ? 'Nothing done yet.' : 'Nothing here yet. Claude adds things as it reads your clips.' }));
+}
+
 // --- one clip ---
 async function read(id) {
   const c = state.clips.find(c => c.id === id) || await api('/api/clips/' + id);
@@ -169,7 +197,7 @@ async function read(id) {
       el('p', { className: 'meta', textContent: [c.site, when(c.created)].filter(Boolean).join(' · ') }),
       el('div', { className: 'actions' }, c.url ? el('a', { className: 'mark main', href: c.url, textContent: 'Open the page', ...open }) : '', pick, ...actions(c)),
       c.summary ? el('p', { className: 'summary', textContent: c.summary }) : '',
-      ...part('Your note', c.note, ''), ...part('Highlighted', c.text, 'quote'), ...part('From the page', c.page_text, 'quote')));
+      ...part('From the comments', c.comment_note, ''), ...part('Your note', c.note, ''), ...part('Highlighted', c.text, 'quote'), ...part('From the page', c.page_text, 'quote')));
   if (!$('reader').open) $('reader').showModal();
   $('reader').scrollTop = 0;
 }
@@ -253,10 +281,11 @@ async function route() {
   try { arg = decodeURIComponent(raw); } catch { /* a broken address shows everything */ }
   if (view !== 'clip') hideReader();
   if (view !== 'devices') { $('new-key').hidden = true; $('key').value = ''; $('copy').textContent = 'Copy'; }
-  const tab = { topics: 'to-topics', topic: 'to-topics', sites: 'to-sites', site: 'to-sites', devices: 'to-setup' }[view] || 'to-list';
+  const tab = { topics: 'to-topics', topic: 'to-topics', takeaways: 'to-takeaways', sites: 'to-sites', site: 'to-sites', devices: 'to-setup' }[view] || 'to-list';
   if (view !== 'clip') for (const a of $('nav').children) a.toggleAttribute('data-on', a.id === tab);
   if (view === 'devices') { show('setup'); say(''); return setup(); }
   if (view === 'topics' || view === 'sites') { show('groups'); say(''); return groups(view.slice(0, -1)); }
+  if (view === 'takeaways') { show('takeaways'); say(''); return takeaways(arg); }
   if (view === 'clip') {
     if (!state.loaded) { show('list'); await load(); }
     return read(arg);

@@ -17,7 +17,7 @@ from starlette.datastructures import UploadFile
 from .guard import COOKIE, Guard, Throttle, TooBig
 from .images import NotAnImage, looks_like_image, save_cover, save_jpeg
 from .output import Collection, safe_url, site
-from .sorter import Sorter, Topic
+from .sorter import Kind, Sorter, Topic
 from .store import CODE_MINUTES, Store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -37,6 +37,16 @@ collection: Collection
 pair_misses = Throttle(20, 600)
 
 
+def publish(clip_id: str):
+    """Refresh the Markdown copies. The clip itself is already safe in the database."""
+    try:
+        if clip := store.get(clip_id):
+            collection.write({**clip, "items": store.items(clip_id=clip_id)})
+        collection.index(store.index(), store.items())
+    except OSError:
+        log.exception("could not write the Markdown copy")
+
+
 @asynccontextmanager
 async def lifespan(_):
     global store, sorter, collection
@@ -44,7 +54,8 @@ async def lifespan(_):
         (DATA / d).mkdir(parents=True, exist_ok=True)
     store = Store(DATA / "clips.db")
     collection = Collection(DATA / "collection")
-    sorter = Sorter(store, DATA / "images", lambda i: collection.write(store.get(i)))
+    sorter = Sorter(store, DATA / "images", publish)
+    collection.index(store.index(), store.items())
     ADMIN_FILE.unlink(missing_ok=True)
     fd = os.open(ADMIN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     os.write(fd, ADMIN_TOKEN.encode())
@@ -211,10 +222,7 @@ async def read_clip(request: Request, device: dict):
     if not store.add(clip):
         drop_pictures(clip)
         return store.by_client_id(client_id), False
-    try:
-        collection.write(store.get(clip["id"]))
-    except OSError:
-        log.exception("could not write the Markdown copy")   # the clip itself is safe in the database
+    publish(clip["id"])
     sorter.wake.set()
     return clip, True
 
@@ -288,7 +296,7 @@ async def change_clip(clip_id: str, request: Request):
         store.set_hidden(clip_id, hidden)
     if topic is not None:
         store.set_topic(clip_id, topic)
-        collection.write(store.get(clip_id))
+    publish(clip_id)
     return {"ok": True}
 
 
@@ -299,7 +307,33 @@ def delete_clip(clip_id: str):
         return fail(404, "No such clip.")
     store.delete(clip_id)
     collection.remove(clip)
+    publish(clip_id)
     drop_pictures(clip)
+    return {"ok": True}
+
+
+# --- takeaways -------------------------------------------------------------------------
+@app.get("/api/items")
+def list_items(kind: str = "", state: str = "open"):
+    if kind not in ["", *(k.value for k in Kind)] or state not in ("open", "done"):
+        return fail(400, "Bad request.")
+    found = [{"id": i["id"], "kind": i["kind"], "text": i["text"], "quote": i["quote"], "clip": i["clip_id"],
+              "title": i["ai_title"] or i["title"] or "Clip", "site": site(i["url"]), "topic": i["topic"]} for i in store.items(state, kind)]
+    return {"items": found, "kinds": [k.value for k in Kind], **store.item_counts()}
+
+
+@app.patch("/api/items/{item_id}")
+async def change_item(item_id: int, request: Request):
+    try:
+        state = (await request.json()).get("state")
+    except (ValueError, AttributeError):
+        return fail(400, "Bad request.")
+    if state not in ("open", "done", "removed"):
+        return fail(400, "Bad request.")
+    clip_id = store.set_item(item_id, state)
+    if not clip_id:
+        return fail(404, "That is gone.")
+    publish(clip_id)
     return {"ok": True}
 
 
@@ -325,4 +359,4 @@ def admin_backup():
 
 @app.post("/admin/status")
 def admin_status():
-    return {"clips": {t["topic"]: t["n"] for t in store.topics()}, "devices": len(store.devices()), "problem": sorter.problem}
+    return {"clips": {t["topic"]: t["n"] for t in store.topics()}, "devices": len(store.devices()), "topics": store.corrections(), "problem": sorter.problem}

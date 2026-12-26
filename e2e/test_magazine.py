@@ -38,6 +38,10 @@ def test_magazine(server, pw):
     for n, (i,) in enumerate(db.execute("SELECT id FROM clips ORDER BY created DESC").fetchall()):
         day = 0 if n < 7 else 1 if n < 10 else 9
         db.execute("UPDATE clips SET created=? WHERE id=?", ((datetime.now(timezone.utc) - timedelta(days=day, seconds=n)).isoformat(timespec="milliseconds"), i))
+    ids = [i for (i,) in db.execute("SELECT id FROM clips ORDER BY created DESC")]
+    for i, kind, text in ((0, "To-do", "Look at the Gauntlet loop technique for improving generated work step by step"), (1, "Project", "CouchDoom: a free library and launcher for Doom mods"),
+                          (1, "Insight", "Put the measurements in a table before drawing anything, so mistakes are fixed in one place"), (2, "Idea", "Sketch the game on paper and photograph it as the brief")):
+        db.execute("INSERT INTO items(clip_id,kind,text,quote) VALUES(?,?,?,?)", (ids[i], kind, text, "the exact words from the page <b>"))
     db.commit(); db.close(); server.start()
     page.reload(); page.wait_for_selector("article")
     days = page.locator(".day").all_inner_texts()
@@ -77,7 +81,22 @@ def test_magazine(server, pw):
     assert all("hex map" in t for t in page.locator("#list article h3").all_inner_texts())
     page.click("#to-list"); until(lambda: page.locator("#list article").count() == 13)
 
-    page.set_viewport_size({"width": 390, "height": 844}); page.wait_for_timeout(300)
+    # Takeaways: grouped, ticked off, undone, and Back from the clip returns here.
+    page.click("#to-takeaways"); page.wait_for_selector(".item"); rows = page.locator(".item")
+    assert rows.count() == 4 and page.locator("#items h2").all_inner_texts() == ["To-dos", "Ideas", "Insights", "Projects"]
+    page.screenshot(path="/out/takeaways.png")
+    page.click(".item >> text=Done"); until(lambda: rows.count() == 3); page.click("text=Undo"); until(lambda: rows.count() == 4)
+    page.click(".item >> text=Done"); page.click("#kinds >> text=Done 1"); until(lambda: page.locator(".item.done").count() == 1)
+    page.click("text=Put back"); page.wait_for_selector("text=Nothing done yet."); page.click("#kinds >> text=Insights 1"); until(lambda: rows.count() == 1)
+    page.click(".item summary"); assert "exact words from the page <b>" in page.inner_text(".item q")
+    page.click(".item .meta a"); page.wait_for_selector("#reader[open]"); page.click("#r-close"); page.wait_for_selector("#reader", state="hidden")
+    until(lambda: page.locator(".item:visible").count() == 1); assert page.evaluate("location.hash") == "#/takeaways/Insight"
+    page.click(".item >> text=Remove"); page.wait_for_selector("text=Insights 0")
+    page.set_viewport_size({"width": 390, "height": 844}); page.click("#kinds >> text=All 3"); until(lambda: rows.count() == 3)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"); page.screenshot(path="/out/phone-takeaways.png")
+    page.click("#to-list"); until(lambda: page.locator("#list article").count() == 13)
+
+    page.wait_for_timeout(300)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.screenshot(path="/out/phone.png"); page.click("article >> nth=0 >> .face"); page.wait_for_selector("#reader[open]"); page.wait_for_timeout(300)
     assert page.evaluate("document.getElementById('reader').scrollWidth <= innerWidth"); page.screenshot(path="/out/phone-reader.png")

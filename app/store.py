@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS clips(
   attempts INTEGER NOT NULL DEFAULT 0, next_try REAL NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
   digested TEXT);  -- digested: no longer used
 CREATE INDEX IF NOT EXISTS clips_created ON clips(created);
+CREATE TABLE IF NOT EXISTS items(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, clip_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, quote TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open','done','removed')));
+CREATE INDEX IF NOT EXISTS items_clip ON items(clip_id);
 """
 
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -54,6 +58,9 @@ class Store:
         columns = [r["name"] for r in self._run("PRAGMA table_info(clips)")]
         if "hidden" not in columns:   # added after the first release
             self._db.execute("ALTER TABLE clips ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+        for name in ("comment_note", "ai_topic"):   # ai_topic: what Claude chose, to count corrections by hand
+            if name not in columns:
+                self._db.execute(f"ALTER TABLE clips ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         if "why" in columns:   # Claude's guess at why a clip mattered: unreliable, removed
             self._db.execute("ALTER TABLE clips DROP COLUMN why")
         self._db.create_function("SITE", 1, site, deterministic=True)
@@ -144,7 +151,7 @@ class Store:
             args.append("" if site == NO_SITE else site)
         if q:
             like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            fields = ("title", "ai_title", "summary", "text", "note", "url", "tags", "page_text")
+            fields = ("title", "ai_title", "summary", "comment_note", "text", "note", "url", "tags", "page_text")
             where.append("(" + " OR ".join(f"{f} LIKE ? ESCAPE '\\'" for f in fields) + ")")
             args += [like] * len(fields)
         if before:
@@ -152,6 +159,10 @@ class Store:
             args.append(before)
         return [self._clip(r) for r in self._run(
             f"SELECT * FROM clips WHERE {' AND '.join(where)} ORDER BY created DESC, id DESC LIMIT ?", args + [limit])]
+
+    def index(self):
+        return [self._clip(r) for r in self._run(
+            "SELECT id,created,url,title,ai_title,text,note,topic,summary,tags FROM clips WHERE hidden=0 ORDER BY created DESC, id DESC")]
 
     def topics(self):
         return [dict(r) for r in self._run(
@@ -179,7 +190,33 @@ class Store:
         return self._run("SELECT COUNT(*) AS n FROM clips WHERE hidden=1")[0]["n"]
 
     def delete(self, clip_id: str) -> bool:
-        return self._change("DELETE FROM clips WHERE id=?", (clip_id,)) == 1
+        with self._lock:
+            self._change("DELETE FROM items WHERE clip_id=?", (clip_id,))
+            return self._change("DELETE FROM clips WHERE id=?", (clip_id,)) == 1
+
+    # --- takeaways: to-dos, ideas, insights and projects found in clips -------------
+    def items(self, state="open", kind="", clip_id=""):
+        """Newest clip first. Those of hidden clips are left out, unless one clip is asked for."""
+        where, args = ["i.state=?"], [state]
+        if kind:
+            where.append("i.kind=?"); args.append(kind)
+        if clip_id:
+            where.append("i.clip_id=?"); args.append(clip_id)
+        else:
+            where.append("c.hidden=0")
+        return [dict(r) for r in self._run(
+            "SELECT i.id,i.kind,i.text,i.quote,i.state,i.clip_id,c.created,c.url,c.topic,c.title,c.ai_title FROM items i JOIN clips c ON c.id=i.clip_id "
+            f"WHERE {' AND '.join(where)} ORDER BY c.created DESC, i.id", args)]
+
+    def item_counts(self) -> dict:
+        rows = self._run("SELECT i.kind AS k, i.state AS s, COUNT(*) AS n FROM items i JOIN clips c ON c.id=i.clip_id WHERE c.hidden=0 GROUP BY 1,2")
+        return {"open": {r["k"]: r["n"] for r in rows if r["s"] == "open"}, "done": sum(r["n"] for r in rows if r["s"] == "done")}
+
+    def set_item(self, item_id: int, state: str) -> str:
+        """Returns the clip it belongs to, or nothing if there is no such item."""
+        rows = self._run("SELECT clip_id FROM items WHERE id=?", (item_id,))
+        self._change("UPDATE items SET state=? WHERE id=?", (state, item_id))
+        return rows[0]["clip_id"] if rows else ""
 
     # --- sorting ---------------------------------------------------------------
     def next_unsorted(self):
@@ -187,8 +224,24 @@ class Store:
         return self._clip(rows[0]) if rows else None
 
     def sorted(self, clip_id: str, r: dict):
-        self._change("UPDATE clips SET status='sorted',topic=CASE WHEN topic='' THEN ? ELSE topic END,ai_title=?,summary=?,tags=?,error='' WHERE id=?",
-                     (r["topic"], r["title"], r["summary"], json.dumps(r["tags"]), clip_id))
+        with self._lock:
+            if self._change("UPDATE clips SET status='sorted',topic=CASE WHEN topic='' THEN ? ELSE topic END,ai_topic=?,ai_title=?,summary=?,comment_note=?,tags=?,error='' WHERE id=?",
+                     (r["topic"], r["topic"], r["title"], r["summary"], r.get("comment_note", ""), json.dumps(r["tags"]), clip_id)) != 1:
+                return   # deleted while it was being sorted
+            # Sorted again: new open ones replace the old; what was ticked off or removed stays that way.
+            self._change("DELETE FROM items WHERE clip_id=? AND state='open'", (clip_id,))
+            for t in r.get("takeaways", []):
+                self._change("INSERT INTO items(clip_id,kind,text,quote) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM items WHERE clip_id=? AND quote=?)",
+                             (clip_id, t["kind"], t["text"], t["quote"], clip_id, t["quote"]))
+
+    def known_tags(self, limit=50) -> list[str]:
+        """Tags used at least twice, most used first."""
+        return [r["t"] for r in self._run("SELECT value AS t, COUNT(*) AS n FROM clips, json_each(clips.tags) "
+                                          "GROUP BY 1 HAVING n > 1 ORDER BY n DESC, t LIMIT ?", (limit,))]
+
+    def corrections(self) -> dict:
+        r = self._run("SELECT COUNT(*) AS sorted, COALESCE(SUM(topic<>ai_topic),0) AS corrected FROM clips WHERE ai_topic<>''")[0]
+        return dict(r)
 
     def sort_failed(self, clip_id: str, error: str, final: bool, wait: float):
         self._change("UPDATE clips SET attempts=attempts+1,error=?,next_try=?,status=? WHERE id=?",
