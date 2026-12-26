@@ -194,3 +194,18 @@ def test_general_advice_is_dropped_and_one_insight_is_kept():
     q = "one two three four"
     found = [Takeaway(kind=k, text=t, quote=q) for k, t in (("Advice", "Test first"), ("Insight", "A"), ("Insight", "B"), ("Project", "P"))]
     assert [t["text"] for t in grounded(found, q)] == ["A", "P"]
+
+
+@pytest.mark.parametrize("kind,text,ok", [("Project", "CouchDoom: a launcher for Doom mods", False), ("Project", "couch-doom is a launcher", False), ("To-do", "Look at CouchDoom, a launcher", False),
+    ("Project", "DoomRunner: another launcher", True), ("To-do", "Look at DoomRunner for presets", True), ("Insight", "CouchDoom reads presets from other launchers", True)])
+def test_the_clips_own_subject_is_not_a_takeaway(kind, text, ok):
+    from app.sorter import Takeaway, grounded
+    q = "one two three four"
+    assert bool(grounded([Takeaway(kind=kind, text=text, quote=q)], q, title="CouchDoom 1.4.0: a launcher for WADs")) is ok
+
+
+def test_one_of_each_kind_and_the_first_wins():
+    from app.sorter import Takeaway, grounded
+    q = "one two three four"
+    got = grounded([Takeaway(kind="Project", text=t, quote=q) for t in ("Aaa: x", "Bbb: y")] + [Takeaway(kind="Idea", text="C", quote=q)], q)
+    assert [t["text"] for t in got] == ["Aaa: x", "C"]

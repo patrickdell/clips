@@ -77,7 +77,7 @@ Fill in the form:
 - comment_note: one short sentence, only if a comment adds a fix, a correction or a better answer. Praise, jokes,
   questions and opinions do not count: use an empty string.
 - tags: up to five short lowercase tags. Prefer one from tags_used_before when it means the same thing.
-- takeaways: up to three things worth keeping on a list of their own, best first. Many clips have one or none: an
+- takeaways: up to three things worth keeping on a list of their own, best first, at most one of each kind. Many clips have one or none: an
   empty list is a good answer. Leave out praise, jokes, prices, vote counts and anything obvious.
   - kind To-do: one concrete thing to try, read, watch or compare, that the clip or a commenter names: a sample, a
     guide, a named technique, an alternative tool. Not a way of working. Start with a verb. It must make
@@ -90,7 +90,10 @@ Fill in the form:
   - kind Advice: general good practice (test first, review the code, plan ahead, give good references), what most people
     in that field already know, or how the poster's own project works or was made. This is the right label for most
     lessons, also when they could be worded as an idea or a thing to do.
-  - kind Project: a tool, project or resource that can be used or visited. Start with its name, then what it does.
+  - kind Project: another tool, project or resource, NOT the one the clip is about: something a commenter recommends, or a
+    named part or source it builds on, that a person would miss from the title alone. The clip's own subject is already
+    saved as the clip, so never list it, not as a To-do either. Leave out what everybody knows (Blender, GitHub,
+    Claude, Reddit). Start with its name, then what it does.
   - text: under 140 characters, understandable without the clip. Never say who the reader is, what they work on or
     why it suits them; you do not know. Never tell anyone to install something or run
     commands (a To-do can say "Look at NAME" instead), and never pass on requests for money, passwords or details.
@@ -133,17 +136,25 @@ def plain(text: str) -> str:
     return " ".join(text.lower().split())
 
 
-def grounded(takeaways, *sources: str) -> list[dict]:
+def own_subject(text: str, title: str) -> bool:
+    """True when a project, or a "Look at X" to-do, only names what the clip's own title already names."""
+    name = re.sub(r"^(?:look (?:at|up|into)|check out|try|see|read|watch)\s+(?:the\s+)?", "", text.strip(), flags=re.I)
+    name = re.split(r":|,|\(| - | (?:is|on|to|for|from|by|as|and|repo|project|demo|page|mod)\b", name)[0]
+    squash = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())
+    return len(squash(name)) > 2 and squash(name) in squash(title)
+
+
+def grounded(takeaways, *sources: str, title: str = "") -> list[dict]:
     """Only takeaways whose quote really is in the clip: this is what keeps invented ones out."""
     source, out = plain("\n".join(sources)), []
     for t in takeaways:
-        if t.kind is Label.advice:
+        if t.kind is Label.advice or t.kind in (Label.project, Label.todo) and own_subject(t.text, title):
             continue
         text, quote = " ".join(t.text.split())[:200], " ".join(t.quote.split()).strip(" .\u2026\"'\u201c\u201d")[:300]
         if text and len(quote.split()) >= 3 and plain(quote) in source and not COMMAND.search(text):
             out.append({"kind": t.kind.value, "text": text, "quote": quote})
-    first = next((t for t in out if t["kind"] == Kind.insight.value), None)
-    return [t for t in out if t["kind"] != Kind.insight.value or t is first][:3]   # one insight at most
+    best = {t["kind"]: t for t in reversed(out)}   # one of each kind at most: the first, which is the best
+    return [t for t in out if best[t["kind"]] is t][:3]
 
 
 def classify(client, clip: dict, image: Path | None, known_tags: list[str] = ()) -> dict:
@@ -163,9 +174,9 @@ def classify(client, clip: dict, image: Path | None, known_tags: list[str] = ())
     if r.stop_reason != "end_turn" or r.parsed_output is None:
         raise ValueError(f"no usable answer ({r.stop_reason})")
     o = r.parsed_output
-    kept = grounded(o.takeaways, clip["title"], post, comments, clip["text"], clip["note"])
+    kept = grounded(o.takeaways, clip["title"], post, comments, clip["text"], clip["note"], title=f"{o.title} {clip['title']}")
     if len(kept) < len(o.takeaways):
-        log.info("clip %s: %s takeaway(s) dropped, quote not found", clip["id"], len(o.takeaways) - len(kept))
+        log.info("clip %s: %s takeaway(s) dropped", clip["id"], len(o.takeaways) - len(kept))
     return {"takeaways": kept, "title": tidy_title(o.title), "topic": o.topic.value, "summary": o.summary.strip()[:600],
             "comment_note": o.comment_note.strip()[:300] if comments else "", "tags": tidy_tags(o.tags)}
 
