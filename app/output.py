@@ -63,8 +63,7 @@ class Collection:
             lines.append(f"- Screenshot: ../../images/{c['image']}")
         if c["note"]:
             lines += ["", "## Patrick's note", "", c["note"]]
-        for name, body in (("Summary (by Claude)", c["summary"]), ("Why it might matter (by Claude)", c["why"]),
-                           ("Highlighted text", c["text"]), ("Page text", c["page_text"])):
+        for name, body in (("Summary (by Claude)", c["summary"]), ("Highlighted text", c["text"]), ("Page text", c["page_text"])):
             if body:
                 lines += ["", f"## {name}", "", quote(body)]
         p = self.path(c)

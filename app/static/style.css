@@ -97,7 +97,6 @@ button[data-sure=yes]{background:#a32d2d;border-color:#a32d2d;color:#fff}
   dialog{height:100dvh;max-height:none;border-radius:0}
   .story{padding:4px 16px 40px}
 }
-.why{padding:8px 12px;background:var(--hint);border-radius:8px}
 .quote{color:var(--soft);white-space:pre-wrap}
 .shot{display:block;background:#000}
 .shot img{display:block;width:100%;max-height:62vh;object-fit:contain}

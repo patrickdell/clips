@@ -169,7 +169,6 @@ async function read(id) {
       el('p', { className: 'meta', textContent: [c.site, when(c.created)].filter(Boolean).join(' · ') }),
       el('div', { className: 'actions' }, c.url ? el('a', { className: 'mark main', href: c.url, textContent: 'Open the page', ...open }) : '', pick, ...actions(c)),
       c.summary ? el('p', { className: 'summary', textContent: c.summary }) : '',
-      c.why ? el('p', { className: 'why', textContent: c.why }) : '',
       ...part('Your note', c.note, ''), ...part('Highlighted', c.text, 'quote'), ...part('From the page', c.page_text, 'quote')));
   if (!$('reader').open) $('reader').showModal();
   $('reader').scrollTop = 0;

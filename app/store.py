@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS clips(
   page_text TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', image TEXT,
   status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','sorted','failed')),
   topic TEXT NOT NULL DEFAULT '', ai_title TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '',
-  why TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]',
+  tags TEXT NOT NULL DEFAULT '[]',
   attempts INTEGER NOT NULL DEFAULT 0, next_try REAL NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
   digested TEXT);  -- digested: no longer used
 CREATE INDEX IF NOT EXISTS clips_created ON clips(created);
@@ -51,8 +51,11 @@ class Store:
         self._db.execute("PRAGMA journal_mode=DELETE")
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.executescript(SCHEMA)
-        if "hidden" not in [r["name"] for r in self._run("PRAGMA table_info(clips)")]:   # added after the first release
+        columns = [r["name"] for r in self._run("PRAGMA table_info(clips)")]
+        if "hidden" not in columns:   # added after the first release
             self._db.execute("ALTER TABLE clips ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+        if "why" in columns:   # Claude's guess at why a clip mattered: unreliable, removed
+            self._db.execute("ALTER TABLE clips DROP COLUMN why")
         self._db.create_function("SITE", 1, site, deterministic=True)
 
     def _run(self, sql, args=()):
@@ -141,7 +144,7 @@ class Store:
             args.append("" if site == NO_SITE else site)
         if q:
             like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            fields = ("title", "ai_title", "summary", "why", "text", "note", "url", "tags", "page_text")
+            fields = ("title", "ai_title", "summary", "text", "note", "url", "tags", "page_text")
             where.append("(" + " OR ".join(f"{f} LIKE ? ESCAPE '\\'" for f in fields) + ")")
             args += [like] * len(fields)
         if before:
@@ -184,8 +187,8 @@ class Store:
         return self._clip(rows[0]) if rows else None
 
     def sorted(self, clip_id: str, r: dict):
-        self._change("UPDATE clips SET status='sorted',topic=CASE WHEN topic='' THEN ? ELSE topic END,ai_title=?,summary=?,why=?,tags=?,error='' WHERE id=?",
-                     (r["topic"], r["title"], r["summary"], r["why"], json.dumps(r["tags"]), clip_id))
+        self._change("UPDATE clips SET status='sorted',topic=CASE WHEN topic='' THEN ? ELSE topic END,ai_title=?,summary=?,tags=?,error='' WHERE id=?",
+                     (r["topic"], r["title"], r["summary"], json.dumps(r["tags"]), clip_id))
 
     def sort_failed(self, clip_id: str, error: str, final: bool, wait: float):
         self._change("UPDATE clips SET attempts=attempts+1,error=?,next_try=?,status=? WHERE id=?",

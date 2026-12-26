@@ -13,7 +13,6 @@ services:
       TZ: America/Toronto
     volumes:
       - ./data:/data
-      - ./interests.md:/srv/interests.md:ro
     ports:
       - "8087:8080"
     # Reachable from the internet through the tunnel, so it gets as little as possible.

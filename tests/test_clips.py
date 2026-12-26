@@ -126,7 +126,7 @@ def test_hide_and_bring_back(owner):
 def test_topic_by_hand_survives_the_sorter(owner):
     a = add(owner, note="x")
     assert owner.patch(f"/api/clips/{a}", json={"topic": "Games"}).status_code == 200
-    owner.main.store.sorted(a, {"topic": "AI", "title": "T", "summary": "S", "why": "", "tags": []})
+    owner.main.store.sorted(a, {"topic": "AI", "title": "T", "summary": "S", "tags": []})
     c = owner.get(f"/api/clips/{a}").json()
     assert (c["topic"], c["ai_title"]) == ("Games", "T")
     assert "- Topic: Games" in next((owner.main.DATA / "collection").rglob("*.md")).read_text("utf-8")
@@ -165,4 +165,18 @@ def test_older_database_is_upgraded(tmp_path):
     for _ in range(2):
         s = st.Store(tmp_path / "old.db")
         assert s.find()[0]["hidden"] == 0
+        s.close()
+
+
+def test_why_line_is_removed_from_an_older_database(tmp_path):
+    import sqlite3
+    import app.store as st
+    db = sqlite3.connect(tmp_path / "old.db"); db.executescript(st.SCHEMA)
+    db.execute("ALTER TABLE clips ADD COLUMN why TEXT NOT NULL DEFAULT ''")
+    db.execute("INSERT INTO clips(id,created,title,summary,topic,why,status) VALUES('a','2026-01-01','T','S','AI','guess','sorted')"); db.commit(); db.close()
+    for _ in range(2):      # and opening it again is harmless
+        s = st.Store(tmp_path / "old.db")
+        c = s.get("a")
+        assert "why" not in c and (c["title"], c["summary"], c["topic"], c["status"]) == ("T", "S", "AI", "sorted")
+        assert s.find(q="guess") == []
         s.close()

@@ -3,7 +3,6 @@ RUN apt-get update -qq && apt-get install -y -qq xdotool xvfb openbox >/dev/null
 WORKDIR /srv
 COPY requirements.txt requirements-test.txt ./
 RUN pip install -q --break-system-packages --ignore-installed -r requirements.txt pytest==9.2.0 playwright==1.66.1
-COPY interests.md .
 COPY app ./app
 COPY extension ./extension
 COPY e2e ./e2e

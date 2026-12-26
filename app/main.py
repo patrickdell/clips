@@ -27,7 +27,6 @@ log = logging.getLogger("clips")
 DATA = Path(os.environ.get("CLIPS_DATA", "/data"))
 STATIC = Path(__file__).parent / "static"
 EXTENSION = Path(__file__).parent.parent / "extension"
-INTERESTS = Path(__file__).parent.parent / "interests.md"
 ADMIN_FILE = Path(os.environ.get("CLIPS_ADMIN_FILE", "/tmp/clips-admin"))
 ADMIN_TOKEN = secrets.token_urlsafe(32)
 CLIP_ID = re.compile(r"[0-9a-f]{16}")
@@ -45,7 +44,7 @@ async def lifespan(_):
         (DATA / d).mkdir(parents=True, exist_ok=True)
     store = Store(DATA / "clips.db")
     collection = Collection(DATA / "collection")
-    sorter = Sorter(store, DATA / "images", INTERESTS, lambda i: collection.write(store.get(i)))
+    sorter = Sorter(store, DATA / "images", lambda i: collection.write(store.get(i)))
     ADMIN_FILE.unlink(missing_ok=True)
     fd = os.open(ADMIN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     os.write(fd, ADMIN_TOKEN.encode())
